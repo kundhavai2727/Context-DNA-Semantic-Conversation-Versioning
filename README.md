@@ -1,31 +1,29 @@
-# Context DNA — Hour 1 Collaborator README
+# Context DNA — Hour 2 Collaborator README
 
 > **Sprint:** 8-Hour SWE-ML & GSoC Build Sprint  
-> **Current Block:** Hour 1 of 8 — Repo, Schema & Seed Fixture Contract  
-> **Goal:** Lock a typed repository layout, immutable DNA commit contracts, and one deterministic seed fixture before writing storage, embeddings, or drift logic.
+> **Current Block:** Hour 2 of 8 — SQLite DAG Store & Lineage Invariants  
+> **Goal:** Persist `TurnSpec` and `DnaCommit` records in SQLite while enforcing parent existence, acyclicity (DAG rules), and deterministic lineage replay.
 
 ---
 
-## 1. Aim of Hour 1
+## 1. Aim of Hour 2
 
-Eliminate ambiguity across solo or future collaborator work by establishing:
-1. A clean, predictable directory layout under `Context-DNA-Semantic-Conversation-Versioning/`.
-2. Typed dataclasses (`TurnSpec`, `ConceptDelta`, `DnaCommit`, `DriftReport`) with explicit serialization helpers.
-3. One self-contained seed fixture (`fixtures/conv_01_pivot/`) containing an ordered transcript, a baseline-drift expectation, and a forgotten-concept check.
-4. An append-only audit log (`logs/commits.jsonl`) ready to record snapshots without overwriting prior history.
+Move from in-memory dataclasses to durable, queryable storage:
+1. Store turns and commits in a local SQLite database (`data/context_dna.db`, gitignored) using Python's built-in `sqlite3`.
+2. Enforce DAG invariants on write: no duplicate `commit_id`, no self-loops, no missing `parent_commit_id` (except root), and no ancestor cycles.
+3. Support deterministic replay (`get_lineage(commit_id)`) so Hour 4's diff engine can walk history from root to head.
 
-**Non-goals for Hour 1:** Do not implement SQLite DAG queries, embedding models, cosine/drift thresholds, decay curves, or CLI commands yet.
+**Non-goals for Hour 2:** Do not compute embeddings, cosine drift scores, forgetting curves, or CLI subcommands yet.
 
 ---
 
 ## 2. Expected Outcomes (Definition of Done)
 
 By the end of Minute 60, the repository must have:
-- [x] Directory tree created under `Context-DNA-Semantic-Conversation-Versioning/`.
-- [ ] `dna/schema.py` implemented with JSON-serializable dataclasses and `to_dict()` / `from_dict()` helpers.
-- [ ] `fixtures/conv_01_pivot/` containing `turns.jsonl`, `expected_baseline.json`, and `test_contracts.py`.
-- [ ] Baseline contract check passing against `dna/schema.py` (verifying parent-pointer rules and fixture parsing).
-- [ ] `logs/commits.jsonl` initialized (empty or containing one schema-verified seed record).
+- [ ] `dna/store.py` implementing `DnaStore` with `save_turn()`, `save_commit()`, `get_commit()`, `get_lineage()`, and `list_heads()`.
+- [ ] Custom `DagError` (or `ValueError` subclass) raised on orphan parents, duplicates, or cycles.
+- [ ] `tests/test_store.py` passing with in-memory (`:memory:`) SQLite tests.
+- [ ] Replay of `fixtures/conv_01_pivot/turns.jsonl` into `DnaStore` completes cleanly with exact parent ordering.
 
 ---
 
@@ -33,76 +31,42 @@ By the end of Minute 60, the repository must have:
 
 | Time Window | Stage | Focus | Deliverable |
 | :--- | :--- | :--- | :--- |
-| **00–15 min** | **Scaffold & Hygiene** | Repo setup | Directory tree, `.gitignore`, `cli.py` stub, `logs/commits.jsonl` |
-| **15–35 min** | **Data Contract** | Core engine | `dna/schema.py` (`TurnSpec`, `ConceptDelta`, `DnaCommit`, `DriftReport`) |
-| **35–55 min** | **Seed Fixture** | Benchmark/QA | `fixtures/conv_01_pivot/{turns.jsonl, expected_baseline.json, test_contracts.py}` |
-| **55–60 min** | **Contract Check** | Verification | Recorded pass/fail output + handoff note for Hour 2 DAG store |
+| **00–15 min** | **Schema & Connection** | Storage setup | SQLite tables (`turns`, `commits`), WAL/foreign-key pragmas |
+| **15–35 min** | **DAG Guardrails** | Core engine | Parent existence check + ancestor-walk cycle detector |
+| **35–55 min** | **Persistence & Replay** | Store API | `save_turn`, `save_commit`, `get_lineage`, `list_heads` |
+| **55–60 min** | **Verification** | Tests & commit | `tests/test_store.py` green + atomic Hour 2 commit |
 
 ---
 
 ## 4. Collaborator Instructions
 
-### Step 1: Scaffold the Repository (Minutes 00–15)
-Create the following layout from your repo root:
+### Step 1: Design the SQLite Tables (Minutes 00–15)
+In `dna/store.py`, create two tables inside a transaction:
+- `turns`: `turn_id TEXT PRIMARY KEY`, `session_id TEXT`, `role TEXT`, `text TEXT`, `timestamp_utc TEXT`, `parent_turn_id TEXT`.
+- `commits`: `commit_id TEXT PRIMARY KEY`, `parent_commit_id TEXT`, `turn_id TEXT NOT NULL`, `content_hash TEXT NOT NULL`, `drift_score REAL NOT NULL`, `delta_json TEXT NOT NULL`, `created_seq INTEGER NOT NULL`.
 
-```text
-Context-DNA-Semantic-Conversation-Versioning/
-├── README.md
-├── .gitignore
-├── cli.py                        # Stub entrypoint for Hour 2+
-├── dna/
-│   ├── __init__.py
-│   ├── schema.py                 # Typed contracts (Hour 1)
-│   ├── store.py                  # DAG persistence & cycle checks (Hour 2)
-│   ├── encoder.py                # Cached semantic embeddings (Hour 3)
-│   ├── diff.py                   # Drift & concept deltas (Hour 4)
-│   ├── decay.py                  # Mastery & forgetting curve (Hour 5)
-│   └── recall.py                 # Evolution-aware retrieval (Hour 6)
-├── fixtures/
-│   └── conv_01_pivot/
-│       ├── turns.jsonl
-│       ├── expected_baseline.json
-│       └── test_contracts.py
-└── logs/
-    └── commits.jsonl
-  ```
-Add standard `Python/artifact` entries to `.gitignore` (`__pycache__/`, `*.pyc`, `.pytest_cache/`, `*.db`, `.env`). Keep `logs/commits.jsonl` tracked only for small fixture baselines; ignore large local run logs.
+Keep `data/*.db` in `.gitignore` so local state never pollutes commits.
 
-### Step 2: Implement the Schema Contract (Minutes 15–35)
-In `dna/schema.py`, define typed `dataclasses` with `to_dict()` and `from_dict()` helpers so downstream modules never pass raw dicts:
-- `TurnSpec`: `turn_id`, `session_id`, `role` (`user`, `assistant`, `system`), `text`, `timestamp_utc`, `parent_turn_id` (optional).
-- `ConceptDelta`: `added`, `retained`, `dropped`, `dormant_recalled`.
-- `DnaCommit`: `commit_id`, `parent_commit_id` (optional for root), `turn_id`, `content_hash`, `drift_score` (`0.0`–`1.0`), `delta` (`ConceptDelta`).
-- `DriftReport`: `commit_id`, `window_size`, `mean_drift`, `is_pivot`, `forgotten_concepts`.
-  
-**Rule for collaborators**: Lock field names in `dna/schema.py` before writing `store.py` or `diff.py`.
+### Step 2: Implement Cycle & Parent Checks (Minutes 15–35)
+Before inserting a `DnaCommit`:
+1. Reject if `commit_id` already exists.
+2. If `parent_commit_id is not None`, verify `parent_commit_id` exists in `commits`.
+3. Walk ancestors from `parent_commit_id` up to root using a `visited` set; if `commit_id` is encountered, abort the transaction.
 
-### Step 3: Author the Seed Fixture (Minutes 35–55)
-Create `fixtures/conv_01_pivot/` around a 6-turn conversation that starts on one topic, introduces a concept, drifts to a second topic, and later brings back the first concept:
-- `turns.jsonl`: Ordered turns with deterministic `turn_id` values and no external API calls.
-- `expected_baseline.json`: Expected `commit_count`, `root/leaf` IDs, and which turn represents the main topic pivot.
-- `test_contracts.py`: Unit checks validating round-trip JSON serialization and rejecting self-parent loops.
-  
-**Rule for collaborators**: Keep fixtures offline, deterministic, and small enough to inspect in one screen.
+### Step 3: Implement Replay & Head Queries (Minutes 35–55)
+- `get_lineage(commit_id)`: Walk `parent_commit_id` pointers backward, reverse the list, and return `[root, ..., commit_id]`.
+- `list_heads()`: Return commits whose `commit_id` is not referenced as any other commit's `parent_commit_id`.
+- `get_commits_by_session(session_id)`: Join `commits` with `turns` to return ordered session history.
 
-### Step 4: Baseline Sanity Check & Handoff (Minutes 55–60)
-Run your contract tests manually before starting Hour 2. Record:
-- Python version and OS.
-- Exact test counts (passed/failed).
-- Any edge case in `parent_commit_id` or `drift_score` bounds to resolve before building `store.py`.
+### Step 4: Test & Lock Hour 2 (Minutes 55–60)
+Run your store tests using an in-memory database so tests stay fast and isolated:
+
+```bash
+python -m unittest discover -s tests -p "test_*.py" -v
+```
+Commit with: `feat(store): add SQLite DAG persistence and cycle validation`.
 
 ## 5. Coordination & Review Norms
-- **Scoped commits**: One module or fixture per commit (`chore(schema): add Hour 1 DNA contracts`).
-- **No silent contract drift**: Document any schema rename in the commit message and update `expected_baseline.json` in the same PR/commit.
-- **Evidence over intuition**: Attach failing assertion names and exit codes when reporting fixture mismatches.
----
-
-## Key Concepts Check Before Hour 2
-
-Notice the one subtle difference from a code-patch harness: in **Context DNA**, the "failing baseline" in Hour 1 is not a broken compiler—it is **schema + fixture readiness** (`turns.jsonl` loads cleanly, `DnaCommit` round-trips, and invalid parent links are caught).
-
-<ElicitationsGroup message="Pick how you want to execute Hour 1 next:">
-  <Elicitation label="Write dna/schema.py and test_contracts.py" query="Write the complete Python code for dna/schema.py and fixtures/conv_01_pivot/test_contracts.py for Hour 1 of Context DNA."/>
-  <Elicitation label="Generate the conv_01_pivot fixture files" query="Generate a realistic 6-turn turns.jsonl and expected_baseline.json for fixtures/conv_01_pivot/ showing topic evolution, drift, and a forgotten concept."/>
-  <Elicitation label="Add .gitignore and cli.py Hour 1 stub" query="Create the .gitignore and minimal cli.py stub for Context-DNA-Semantic-Conversation-Versioning."/>
-</ElicitationsGroup>
+- **Transactional writes**: Wrap multi-step checks and inserts in with `self._conn:` so partial commits never leak.
+- **No raw SQL strings in callers**: Keep all SQL encapsulated inside `DnaStore`.
+- **Reproducible tests**: Always use `:memory:` or `tmp_path / TemporaryDirectory` in unit tests.

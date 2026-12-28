@@ -22,10 +22,10 @@ Eliminate ambiguity across solo or future collaborator work by establishing:
 
 By the end of Minute 60, the repository must have:
 - [x] Directory tree created under `Context-DNA-Semantic-Conversation-Versioning/`.
-- [ ] `dna/schema.py` implemented with JSON-serializable dataclasses and `to_dict()` / `from_dict()` helpers.
-- [ ] `fixtures/conv_01_pivot/` containing `turns.jsonl`, `expected_baseline.json`, and `test_contracts.py`.
-- [ ] Baseline contract check passing against `dna/schema.py` (verifying parent-pointer rules and fixture parsing).
-- [ ] `logs/commits.jsonl` initialized (empty or containing one schema-verified seed record).
+- [x] `dna/schema.py` implemented with JSON-serializable dataclasses and `to_dict()` / `from_dict()` helpers.
+- [x] `fixtures/conv_01_pivot/` containing `turns.jsonl`, `expected_baseline.json`, and `test_contracts.py`.
+- [x] Baseline contract check passing against `dna/schema.py` (verifying parent-pointer rules and fixture parsing).
+- [x] `logs/commits.jsonl` initialized (empty or containing one schema-verified seed record).
 
 ---
 
