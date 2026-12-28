@@ -47,7 +47,7 @@ class ConceptDelta:
         return asdict(self)
 
     @classmethod
-    def from_dict(cla, data: dict[str, Any]) -> ConceptDelta:
+    def from_dict(cls, data: dict[str, Any]) -> ConceptDelta:
         return cls(
             added=list(data.get("added", [])),
             retained=list(data.get("retained", [])),
@@ -117,5 +117,5 @@ class DriftReport:
             window_size=int(data["window_size"]),
             mean_drift=float(data["mean_drift"]),
             is_pivot=bool(data["is_pivot"]),
-            forgotten_concept=list(data.get("forgotten_concepts", [])),
+            forgotten_concepts=list(data.get("forgotten_concepts", [])),
         )

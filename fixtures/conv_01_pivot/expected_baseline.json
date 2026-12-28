@@ -1,0 +1,17 @@
+{
+  "fixture_id": "conv_01_pivot",
+  "session_id": "s_dna_01",
+  "turn_count": 6,
+  "root_turn_id": "t1",
+  "leaf_turn_id": "t6",
+  "expected_pivot_turn_id": "t3",
+  "expected_recalled_concepts": ["dag", "parent_turn_id", "lineage"],
+  "drift_bounds": {
+    "t1": [0.0, 0.05],
+    "t2": [0.05, 0.45],
+    "t3": [0.55, 1.0],
+    "t4": [0.05, 0.45],
+    "t5": [0.45, 0.95],
+    "t6": [0.05, 0.45]
+  }
+}
