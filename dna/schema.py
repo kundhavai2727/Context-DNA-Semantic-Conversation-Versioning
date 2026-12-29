@@ -11,7 +11,7 @@ class TurnSpec:
     session_id: str
     role: Role
     text: str
-    timestamp_utc: str
+    timestamp_ist: str
     parent_turn_id: str | None = None
 
     def __post_init__(self) -> None:
@@ -32,7 +32,7 @@ class TurnSpec:
             session_id=data["session_id"],
             role=data["role"],
             text=data["text"],
-            timestamp_utc=data["timestamp_utc"],
+            timestamp_ist=data["timestamp_ist"],
             parent_turn_id=data.get("parent_turn_id"),
         )
 

@@ -1,6 +1,6 @@
-{"turn_id":"t1","session_id":"s_dna_01","role":"user","text":"We need a DAG commit graph for chat turns where every commit points to a parent.","timestamp_utc":"2026-12-28T15:00:00Z","parent_turn_id":null}
-{"turn_id":"t2","session_id":"s_dna_01","role":"assistant","text":"Use immutable DnaCommit nodes with content_hash and reject self-loops.","timestamp_utc":"2026-12-28T15:00:15Z","parent_turn_id":"t1"}
-{"turn_id":"t3","session_id":"s_dna_01","role":"user","text":"Forget the graph for a second—how should we tune LRU eviction and TTL cache sizes?","timestamp_utc":"2026-12-28T15:01:00Z","parent_turn_id":"t2"}
-{"turn_id":"t4","session_id":"s_dna_01","role":"assistant","text":"Bound the embedding cache with a max entry count and evict least-recently-used keys.","timestamp_utc":"2026-12-28T15:01:20Z","parent_turn_id":"t3"}
-{"turn_id":"t5","session_id":"s_dna_01","role":"user","text":"Back to lineage: if a branch merges, how do we keep parent_turn_id valid?","timestamp_utc":"2026-12-28T15:02:00Z","parent_turn_id":"t4"}
-{"turn_id":"t6","session_id":"s_dna_01","role":"assistant","text":"Validate every parent reference against existing commits before persisting.","timestamp_utc":"2026-12-28T15:02:18Z","parent_turn_id":"t5"}
+{"turn_id":"t1","session_id":"s_dna_01","role":"user","text":"We need a DAG commit graph for chat turns where every commit points to a parent.","timestamp_ist":"2026-12-28T15:00:00+05:30","parent_turn_id":null}
+{"turn_id":"t2","session_id":"s_dna_01","role":"assistant","text":"Use immutable DnaCommit nodes with content_hash and reject self-loops.","timestamp_ist":"2026-12-28T15:00:15+05:30","parent_turn_id":"t1"}
+{"turn_id":"t3","session_id":"s_dna_01","role":"user","text":"Forget the graph for a second—how should we tune LRU eviction and TTL cache sizes?","timestamp_ist":"2026-12-28T15:01:00+05:30","parent_turn_id":"t2"}
+{"turn_id":"t4","session_id":"s_dna_01","role":"assistant","text":"Bound the embedding cache with a max entry count and evict least-recently-used keys.","timestamp_ist":"2026-12-28T15:01:20+05:30","parent_turn_id":"t3"}
+{"turn_id":"t5","session_id":"s_dna_01","role":"user","text":"Back to lineage: if a branch merges, how do we keep parent_turn_id valid?","timestamp_ist":"2026-12-28T15:02:00+05:30","parent_turn_id":"t4"}
+{"turn_id":"t6","session_id":"s_dna_01","role":"assistant","text":"Validate every parent reference against existing commits before persisting.","timestamp_ist":"2026-12-28T15:02:18+05:30","parent_turn_id":"t5"}

@@ -69,7 +69,7 @@ class TestConv01PivotContracts(unittest.TestCase):
                 session_id="s_dna_01",
                 role="user",
                 text="loop",
-                timestamp_utc="2026-12-28T15:00:00Z",
+                timestamp_ist="2026-12-28T15:00:00+05:30",
                 parent_turn_id="t1",
             )
 
