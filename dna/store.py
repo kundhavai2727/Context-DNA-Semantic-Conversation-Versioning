@@ -1,5 +1,7 @@
 from __future__ import annotations
+from dna.schema import ConceptDelta, DnaCommit, TurnSpec
 
+import json
 import sqlite3
 from pathlib import Path
 from typing import Union
@@ -13,7 +15,7 @@ class DagError(ValueError):
 class DnaStore:
     """SQLite-backed DAG persistence layer for Context DNA."""
 
-    def __init__(self, db_path: DbPath = "context_dna.db") -> None:
+    def __init__(self, db_path: DbPath = "data/context_dna.db") -> None:
         self.db_path = str(db_path)
         if self.db_path != ":memory:":
             Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
@@ -72,3 +74,98 @@ class DnaStore:
 
     def close(self) -> None:
         self._conn.close()
+
+    def _commit_exists(self, commit_id: str) -> bool:
+        row = self._conn.execute(
+            "SELECT 1 FROM commits WHERE commit_id = ?;",
+            (commit_id,),
+        ).fetchone()
+        return row is not None
+
+    def _turn_exists(self, turn_id: str) -> bool:
+        row = self._conn.execute(
+            "SELECT 1 FROM turns WHERE turn_id = ?;",
+            (turn_id,),
+        ).fetchone()
+        return row is not None
+
+    def _get_parent_commit_id(self, commit_id: str) -> str | None:
+        row = self._conn.execute(
+            "SELECT parent_commit_id FROM commits WHERE commit_id = ?;",
+            (commit_id,),
+        ).fetchone()
+        if row is None:
+            raise DagError(f"Missing commit in chain: {commit_id}")
+        return row["parent_commit_id"]
+
+    def _assert_no_cycle(self, commit_id: str, parent_commit_id: str | None) -> None:
+        if parent_commit_id is None:
+            return
+        if commit_id == parent_commit_id:
+            raise DagError(f"Commit {commit_id} cannot be its own parent.")
+        if not self._commit_exists(parent_commit_id):
+            raise DagError(f"Parent commit does not exist: {parent_commit_id}")
+
+        visited: set[str] = {commit_id}
+        cursor: str | None = parent_commit_id
+        while cursor is not None:
+            if cursor in visited:
+                raise DagError(f"Cycle detected while linking {commit_id} -> {parent_commit_id}")
+            visited.add(cursor)
+            cursor = self._get_parent_commit_id(cursor)
+
+    def save_turn(self, turn: TurnSpec) -> None:
+        with self._conn:
+            self._conn.execute(
+                """
+                INSERT INTO turns (
+                    turn_id, session_id, role, text, timestamp_ist, parent_turn_id
+                ) VALUES (?, ?, ?, ?, ?, ?);
+                """,
+                (
+                    turn.turn_id,
+                    turn.session_id,
+                    turn.role,
+                    turn.text,
+                    turn.timestamp_ist,
+                    turn.parent_turn_id,
+                ),
+            )
+
+    def save_commit(self, commit: DnaCommit) -> None:
+        with self._conn:
+            if self._commit_exists(commit.commit_id):
+                raise DagError(f"Duplicate commit_id: {commit.commit_id}")
+            if not self._turn_exists(commit.turn_id):
+                raise DagError(f"Referenced turn does not exist: {commit.turn_id}")
+
+            self._assert_no_cycle(commit.commit_id, commit.parent_commit_id)
+
+            seq_row = self._conn.execute(
+                "SELECT COALESCE(MAX(created_seq), 0) + 1 AS next_seq FROM commits;"
+            ).fetchone()
+            next_seq = int(seq_row["next_seq"])
+
+            delta_payload = (
+                commit.delta.to_dict()
+                if isinstance(commit.delta, ConceptDelta)
+                else commit.delta
+            )
+
+            self._conn.execute(
+                """
+                INSERT INTO commits (
+                    commit_id, parent_commit_id, turn_id, content_hash,
+                    drift_score, delta_json, created_seq
+                ) VALUES (?, ?, ?, ?, ?, ?, ?);
+                """,
+                (
+                    commit.commit_id,
+                    commit.parent_commit_id,
+                    commit.turn_id,
+                    commit.content_hash,
+                    commit.drift_score,
+                    json.dumps(delta_payload, sort_keys=True),
+                    next_seq,
+                ),
+            )
