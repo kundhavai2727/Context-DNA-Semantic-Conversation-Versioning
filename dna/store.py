@@ -1,12 +1,14 @@
 from __future__ import annotations
-from dna.schema import ConceptDelta, DnaCommit, TurnSpec
 
 import json
 import sqlite3
 from pathlib import Path
 from typing import Union
 
+from dna.schema import ConceptDelta, DnaCommit, TurnSpec
+
 DbPath = Union[str, Path]
+
 
 class DagError(ValueError):
     """Raised when a turn or commit violates DAG or storage invariants."""
@@ -169,3 +171,89 @@ class DnaStore:
                     next_seq,
                 ),
             )
+
+    def _row_to_commit(self, row: sqlite3.Row) -> DnaCommit:
+        delta = ConceptDelta.from_dict(json.loads(row["delta_json"]))
+        return DnaCommit(
+            commit_id=row["commit_id"],
+            parent_commit_id=row["parent_commit_id"],
+            turn_id=row["turn_id"],
+            content_hash=row["content_hash"],
+            drift_score=float(row["drift_score"]),
+            delta=delta,
+        )
+
+    def get_commit(self, commit_id: str) -> DnaCommit:
+        row = self._conn.execute(
+            """
+            SELECT commit_id, parent_commit_id, turn_id, content_hash, drift_score, delta_json
+            FROM commits
+            WHERE commit_id = ?;
+            """,
+            (commit_id,),
+        ).fetchone()
+        if row is None:
+            raise DagError(f"Commit not found: {commit_id}")
+        return self._row_to_commit(row)
+
+    def get_lineage(self, commit_id: str) -> list[DnaCommit]:
+        lineage: list[DnaCommit] = []
+        visited: set[str] = set()
+        cursor: str | None = commit_id
+
+        while cursor is not None:
+            if cursor in visited:
+                raise DagError(f"Cycle detected while reading lineage at: {cursor}")
+            visited.add(cursor)
+
+            commit = self.get_commit(cursor)
+            lineage.append(commit)
+            cursor = commit.parent_commit_id
+
+        lineage.reverse()
+        return lineage
+
+    def list_heads(self) -> list[DnaCommit]:
+        rows = self._conn.execute(
+            """
+            SELECT c.commit_id, c.parent_commit_id, c.turn_id, c.content_hash,
+                   c.drift_score, c.delta_json
+            FROM commits AS c
+            WHERE NOT EXISTS (
+                SELECT 1
+                FROM commits AS child
+                WHERE child.parent_commit_id = c.commit_id
+            )
+            ORDER BY c.created_seq ASC;
+            """
+        ).fetchall()
+        return [self._row_to_commit(row) for row in rows]
+
+    def get_commits_by_session(self, session_id: str) -> list[tuple[DnaCommit, TurnSpec]]:
+        rows = self._conn.execute(
+            """
+            SELECT
+                c.commit_id, c.parent_commit_id, c.turn_id, c.content_hash,
+                c.drift_score, c.delta_json,
+                t.session_id, t.role, t.text, t.timestamp_ist, t.parent_turn_id
+            FROM commits AS c
+            INNER JOIN turns AS t ON t.turn_id = c.turn_id
+            WHERE t.session_id = ?
+            ORDER BY c.created_seq ASC;
+            """,
+            (session_id,),
+        ).fetchall()
+
+        results: list[tuple[DnaCommit, TurnSpec]] = []
+        for row in rows:
+            commit = self._row_to_commit(row)
+            turn = TurnSpec(
+                turn_id=row["turn_id"],
+                session_id=row["session_id"],
+                role=row["role"],
+                text=row["text"],
+                timestamp_ist=row["timestamp_ist"],
+                parent_turn_id=row["parent_turn_id"],
+            )
+            results.append((commit, turn))
+        return results
