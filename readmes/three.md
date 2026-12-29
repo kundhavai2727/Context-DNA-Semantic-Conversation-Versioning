@@ -21,13 +21,13 @@ Before we can measure semantic drift in Hour 4, we need a fast, predictable way 
 ## 2. Expected Outcomes (Definition of Done)
 
 By the end of Minute 60, the repository must have:
-- [ ] `dna/encoder.py` implemented with `compute_content_hash()`, `SemanticEncoder` protocol/base class, `HashedNgramEncoder`, `CachedEncoder`, and `cosine_distance()`.
-- [ ] SQLite `embedding_cache` table (either in `DnaStore` or dedicated cache store) persisting cached vectors by `(encoder_id, content_hash)`.
-- [ ] `tests/test_encoder.py` verifying:
+- [x] `dna/encoder.py` implemented with `compute_content_hash()`, `SemanticEncoder` protocol/base class, `HashedNgramEncoder`, `CachedEncoder`, and `cosine_distance()`.
+- [x] SQLite `embedding_cache` table (either in `DnaStore` or dedicated cache store) persisting cached vectors by `(encoder_id, content_hash)`.
+- [x] `tests/test_encoder.py` verifying:
   - Identical normalized texts produce identical `content_hash` and vectors.
   - Related texts have smaller `cosine_distance` than unrelated texts.
   - Second encoding of the same text hits the cache (`cache_hits == 1`, underlying encoder invoked once).
-- [ ] All existing Hour 1 and Hour 2 tests remain green.
+- [x] All existing Hour 1 and Hour 2 tests remain green.
 
 ---
 
